@@ -99,7 +99,8 @@
   .cal{display:grid; grid-template-columns:repeat(7,1fr); gap:4px; text-align:center;}
   .cal div{border-radius:8px; padding:5px 2px; font-size:11px; background:#F1F4F8; color:#7a8a9c; line-height:1.35;}
   .cal div b{display:block; font-size:13px;}
-  .cal .ok{background:#E5F6EC; color:#1e7d46;} .cal .part{background:#FFF4D6; color:#9A6B00;}
+  .cal .ok{background:#E5F6EC; color:#1e7d46;} .cal .part{background:#FFF4D6; color:#9A6B00;} .cal .fr{background:#ECF3FB; color:var(--blue);}
+  .cal .fx{display:block; color:var(--blue);}
   .cal .td{outline:2px solid var(--navy);} .cal .jm{display:block; color:var(--blue);}
   .cal div[data-day]{cursor:pointer;} .cal div[data-day]:active{filter:brightness(.92);}
   table.dt .grade{font-size:11px; padding:2px 6px; border-radius:6px; white-space:nowrap;} table.dt td{overflow-wrap:anywhere;}
@@ -1302,14 +1303,15 @@ function dashHtml(st, t) {
   let nPass = 0, nMin = 0, nJm = 0;
   for (let i = 13; i >= 0; i--) {
     const d = addDays(day, -i), D = st.days[d];
-    const cls = D && D.passed ? "ok" : D && D.ans ? "part" : "";
+    const fx = D ? +D.extra || 0 : 0;   // 總複習／再多練的作答次數（太一 2026-12-02：只做總複習的日子也要看得到）
+    const cls = D && D.passed ? "ok" : D && D.ans ? "part" : fx ? "fr" : "";
     if (D && D.passed) nPass++;
     const jm = D && D.jh && D.jh.ans ? Math.max(1, mins(D.jh.ms)) : 0;
     nMin += D ? mins(D.ms) : 0; nJm += jm;
-    cells.push(`<div class="${cls}${i === 0 ? " td" : ""}" data-day="${d}">${+d.slice(5, 7)}/${+d.slice(8)}<b>${D && D.passed ? "過" : D && D.ans ? "未完" : "—"}</b>${D && D.ans ? mins(D.ms) + "分" : ""}${jm ? `<span class="jm">國${jm}分</span>` : ""}</div>`);
+    cells.push(`<div class="${cls}${i === 0 ? " td" : ""}" data-day="${d}">${+d.slice(5, 7)}/${+d.slice(8)}<b>${D && D.passed ? "過" : D && D.ans ? "未完" : fx ? "自練" : "—"}</b>${D && (D.ans || fx) ? mins(D.ms) + "分" : ""}${fx ? `<span class="fx">練${fx}次</span>` : ""}${jm ? `<span class="jm">國${jm}分</span>` : ""}</div>`);
   }
   h += `<div class="card"><div class="lbl">近 14 天・點日期看那天做了什麼</div><div class="cal">${cells.join("")}</div>
-    <div class="small mut mt">過關 ${nPass} 天・統測共約 ${nMin} 分鐘${nJm ? `・國中字另約 ${nJm} 分鐘（藍字）` : ""}（綠＝統測過關、黃＝有做沒做完）</div></div>`;
+    <div class="small mut mt">過關 ${nPass} 天・統測共約 ${nMin} 分鐘${nJm ? `・國中字另約 ${nJm} 分鐘（藍字）` : ""}（綠＝統測過關、黃＝有做沒做完、藍＝只做總複習；「練N次」＝總複習作答次數）</div></div>`;
   // 本批
   const b = curBatch(day) || SCHEDULE.find((x) => x.date > day);
   h += `<div class="card"><div class="lbl">本批準備度</div>`;
@@ -2250,6 +2252,10 @@ function daySelftest(check, T) {
   check("某一天明細：紀錄被 5000 筆上限清掉的舊日子 → 顯示還有的＋小提示、不壞掉", /已被清掉/.test(th) && /統測清單/.test(th) && !/undefined|NaN/.test(th));
   const dh = dashHtml(st, T(DA, "22:00"));
   check("儀表板：近 14 天每格可點（data-day）", (dh.match(/data-day="\d{4}-\d{2}-\d{2}"/g) || []).length === 14 && dh.includes(`data-day="${DA}"`));
+  const fst = JSON.parse(JSON.stringify(st)), fday = Object.assign(JSON.parse(JSON.stringify(fst.days[DA])), { ans: 0, passed: false, extra: 7 });
+  fst.days[DA] = fday;
+  const fh = dashHtml(fst, T(DA, "22:00"));
+  check("儀表板：只做總複習的日子標「自練」＋練幾次（不再是「—」）", new RegExp(`class="fr td" data-day="${DA}">[^<]*<b>自練</b>`).test(fh) && fh.includes("練7次"));
   S = keepS;
 }
 
