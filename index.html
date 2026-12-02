@@ -719,11 +719,12 @@ const passedCount = (D) => D.set.filter((id) => !D.queue.some((e) => e.id === id
 
 /* ---------- 總複習 / 再多練一些（不影響今天過關） ---------- */
 // jh：也抽國中基本字（不含今天的國中字清單；常忘的考拼寫、其餘認得卡）
-function buildFree(banks, size, t, jh) {
-  // 不含今天清單（本批／模擬考／今天要複習的）與還沒上過「新字輸入」的新進度字
+function buildFree(banks, size, t, jh, withToday) {
+  // 不含還沒上過「新字輸入」的新進度字；再多練一些另外不含今天清單（本批／模擬考／今天要複習的）
+  // withToday：總複習選範圍不綁今日任務（太一 2026-12-02）。答到今天清單的字不寫 graded、不動 FSRS，不影響今天過關
   const D = today(t), J = jh ? todayJh(t) : null, sched = new Set(SCHEDULE.map((b) => b.bank));
-  const inRange = (id) => !!ITEMS[id] && banks.has(ITEMS[id].bank) && !D.set.includes(id) &&
-    !(D.mock && ITEMS[id].bank === D.mock) && !(sched.has(ITEMS[id].bank) && !S.intro[id]);
+  const inRange = (id) => !!ITEMS[id] && banks.has(ITEMS[id].bank) && (withToday || (!D.set.includes(id) &&
+    !(D.mock && ITEMS[id].bank === D.mock))) && !(sched.has(ITEMS[id].bank) && !S.intro[id]);
   const byR = (a, b) => fsrs.R((t - S.cards[a].last) / DAY, S.cards[a].st) - fsrs.R((t - S.cards[b].last) / DAY, S.cards[b].st);
   const pickIds = (unseen, inR) => {   // 同每日：沒檢測過的 → 到期的 → 記憶率最低的
     const ids = [];
@@ -1071,14 +1072,11 @@ function freePicker() {
   setHeader("總複習", "選範圍（不影響今天的過關）", true);
   const day = dayOf(now());
   const banks = LEARNED.concat(SCHEDULE.filter((b) => b.date <= day && !retired(b.bank, day)).map((b) => b.bank));
-  // 整個單元都在今天的任務清單裡（本批）→ 總複習抽不到，標出來不給勾（太一 2026-11-11：學生勾 U11上 秒跳「練完了」）
-  const D = today(now()), busy = (b) => BANK_ITEMS[b].every((i) => D.set.includes(i.id));
   main.innerHTML = `<div class="card">
     <div class="lbl">範圍</div>
     <label class="bank"><input type="checkbox" id="all" checked> 全選</label>
     ${banks.map((b) => {
       const its = BANK_ITEMS[b], s = its.filter((i) => seen(i.id)).length;
-      if (busy(b)) return `<label class="bank mut"><input type="checkbox" class="bk" value="${b}" disabled> ${bankName(b)}<span class="r">今日任務中</span></label>`;
       return `<label class="bank"><input type="checkbox" class="bk" value="${b}" checked> ${bankName(b)}<span class="r">${s}/${its.length} 已練</span></label>`;
     }).join("")}
     ${JH_LIST.length ? `<label class="bank" style="margin-top:6px"><input type="checkbox" id="jhChk"> 國中基本字<span class="r">${JH_LIST.filter((i) => seen(i.id)).length}/${JH_LIST.length} 已練</span></label>` : ""}
@@ -1089,8 +1087,8 @@ function freePicker() {
   main.querySelectorAll(".sz").forEach((b) => b.onclick = () => {
     const sel = new Set([...main.querySelectorAll(".bk:checked")].map((c) => c.value)), jh = !!($("jhChk") && $("jhChk").checked);
     if (!sel.size && !jh) return toast("至少選一個範圍");
-    const Q = buildFree(sel, +b.dataset.n, now(), jh);
-    if (!Q.queue.length) return toast("選的範圍裡的字都在今日任務裡，先做今日任務");
+    const Q = buildFree(sel, +b.dataset.n, now(), jh, true);
+    if (!Q.queue.length) return toast("選的範圍裡的字還沒上過新字輸入，先做今日任務");
     startSession(Q, "free");
   });
 }
@@ -2078,7 +2076,7 @@ function focusSelftest(check, T) {
     check("11/11 上課日：國中字休息", isClassDay(D2, "2026-11-11"));
     freePicker();
     const u11box = main.querySelector('.bk[value="u11_upper"]'), u10box = main.querySelector('.bk[value="u10_lower"]');
-    const Fu11 = buildFree(new Set(["u11_upper"]), 20, t);
+    const Fu11 = buildFree(new Set(["u11_upper"]), 20, t, false, true);
     {  // 四選一的「我不會」＝選錯：秀正解、不自動下一張；國中字要評「重來」
       const mk = (id, k) => ({ set: [id], queue: [{ id, k, after: 0, t: 0 }], ans: 0, real: 0, graded: {}, fails: {}, boosts: {}, passed: false, ms: 0, lastAct: 0 });
       let Q = mk(u11[0], "recog"); session = { Q, kind: "daily", n: 0 };
@@ -2090,7 +2088,7 @@ function focusSelftest(check, T) {
       check("國中字認得：按「我不會」→ 評重來、秀正解", !$("idk") && !!main.querySelector(".grade.g1") && main.querySelectorAll(".opt.correct").length === 1 && !!$("nx") && !!S.cards[jid]);
       session = null;
     }
-    check("總複習：本批整個在今日任務裡 → 標「今日任務中」不能勾、其他單元照常可勾", u11box && u11box.disabled && !u11box.checked && u10box && !u10box.disabled && Fu11.queue.length === 0);
+    check("總複習不綁今日任務：本批整個在今日任務裡也能勾、抽得到", u11box && !u11box.disabled && u11box.checked && u10box && !u10box.disabled && sameSet(Fu11.queue.map((e) => e.id), u11));
   }
   check("月考衝刺：首頁與老師端單元名稱顯示「月考①」", bankName("m1") === "月考①" && bankName("u11_upper") === "U11上");
   S = freshState();
