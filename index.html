@@ -720,9 +720,10 @@ const passedCount = (D) => D.set.filter((id) => !D.queue.some((e) => e.id === id
 /* ---------- 總複習 / 再多練一些（不影響今天過關） ---------- */
 // jh：也抽國中基本字（不含今天的國中字清單；常忘的考拼寫、其餘認得卡）
 function buildFree(banks, size, t, jh, withToday) {
-  // 不含還沒上過「新字輸入」的新進度字；再多練一些另外不含今天清單（本批／模擬考／今天要複習的）
+  // 不含還沒上過「新字輸入」的新進度字（但上課考已過的單元照抽：學生缺課沒做輸入也要能練，太一 2026-12-02）；
+  // 再多練一些另外不含今天清單（本批／模擬考／今天要複習的）
   // withToday：總複習選範圍不綁今日任務（太一 2026-12-02）。答到今天清單的字不寫 graded、不動 FSRS，不影響今天過關
-  const D = today(t), J = jh ? todayJh(t) : null, sched = new Set(SCHEDULE.map((b) => b.bank));
+  const day = dayOf(t), D = today(t), J = jh ? todayJh(t) : null, sched = new Set(SCHEDULE.filter((b) => b.testDate > day).map((b) => b.bank));
   const inRange = (id) => !!ITEMS[id] && banks.has(ITEMS[id].bank) && (withToday || (!D.set.includes(id) &&
     !(D.mock && ITEMS[id].bank === D.mock))) && !(sched.has(ITEMS[id].bank) && !S.intro[id]);
   const byR = (a, b) => fsrs.R((t - S.cards[a].last) / DAY, S.cards[a].st) - fsrs.R((t - S.cards[b].last) / DAY, S.cards[b].st);
@@ -1604,6 +1605,12 @@ async function runSelftest() {
   const bid = Dfree.set[0], before2 = JSON.stringify(S.cards[bid]);
   const Fx = { queue: [{ id: bid, k: "recall", tag: "rev", steps: null, step: 0, hard: 0, after: 0, t: 0 }], ans: 0, real: 0, fails: {}, day: dayOf(t) };
   answerRecall(Fx, pick(Fx, t), true, 5000, t);
+  {  // 缺課沒做新字輸入：上課考過了的單元，總複習照樣抽得到
+    const keep = S; S = freshState(); clock.t = T("2026-12-02");
+    const Fmiss = buildFree(new Set(["u10_lower", "u11_lower"]), 40, clock.t, false, true);
+    check("總複習：缺課沒做新字輸入的 U10下／U11下（考過了）照樣抽得到", (() => { const want = BANK_ITEMS.u10_lower.concat(BANK_ITEMS.u11_lower).map((i) => i.id), got = Fmiss.queue.map((e) => e.id); return got.length === want.length && want.every((x) => got.includes(x)); })(), `${Fmiss.queue.length} 張`);
+    S = keep; clock.t = t;
+  }
   check("自由練習答到今天清單的字：不寫 graded、不動 FSRS", Dfree.graded[bid] === undefined && JSON.stringify(S.cards[bid]) === before2);
   // 新字學習步驟：良好→10 分、困難→重複這一步、重來→回 1 分
   S = freshState(); t = T("2026-10-20"); clock.t = t;
